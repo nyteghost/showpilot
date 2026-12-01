@@ -169,3 +169,35 @@ export function stageOrderSummary(lines:readonly WorkOrderLine[]):StageOrder|nul
 export function deckCountWarning(plannedDecks:number,order:StageOrder):string{
  return plannedDecks===order.decks?"":"Plan uses "+plannedDecks+" decks; Momentus order has "+order.decks+".";
 }
+
+// ---------- storage & re-import diff ----------
+export type SavedWorkOrders={eventId:string;importedAt:string;fileName:string;lines:WorkOrderLine[]};
+export function workOrderKey(eventId:string):string{
+ const id=eventId.trim();
+ if(!/^\d{3,12}$/.test(id))throw new Error("Work orders are saved only under a real Event ID.");
+ return "showpilot:work-orders:v1:event-id:"+id;
+}
+export function loadWorkOrders(eventId:string):SavedWorkOrders|null{
+ try{
+  if(!/^\d{3,12}$/.test(eventId.trim()))return null;
+  const raw=globalThis.localStorage?.getItem(workOrderKey(eventId));
+  if(!raw)return null;
+  const v=JSON.parse(raw) as SavedWorkOrders;
+  return v&&v.eventId===eventId.trim()&&Array.isArray(v.lines)?v:null;
+ }catch{return null;}
+}
+export function saveWorkOrders(value:SavedWorkOrders):void{
+ globalThis.localStorage?.setItem(workOrderKey(value.eventId),JSON.stringify(value));
+}
+export type WorkOrderDiff={added:WorkOrderLine[];removed:WorkOrderLine[];changed:{before:WorkOrderLine;after:WorkOrderLine}[]};
+const identity=(l:WorkOrderLine)=>l.order+"#"+l.lineNo;
+const fingerprint=(l:WorkOrderLine)=>JSON.stringify([l.units,l.description,l.space,l.booth,l.notes]);
+export function diffWorkOrders(before:readonly WorkOrderLine[],after:readonly WorkOrderLine[]):WorkOrderDiff{
+ const old=new Map(before.map(l=>[identity(l),l]));
+ const now=new Map(after.map(l=>[identity(l),l]));
+ return {
+  added:after.filter(l=>!old.has(identity(l))),
+  removed:before.filter(l=>!now.has(identity(l))),
+  changed:after.flatMap(l=>{const b=old.get(identity(l));return b&&fingerprint(b)!==fingerprint(l)?[{before:b,after:l}]:[];}),
+ };
+}

@@ -1,5 +1,6 @@
-import {describe,expect,it} from "vitest";
-import {deckCountWarning,parseWorkOrderGrid,splitItemNotes,stageOrderSummary,stageSizeFrom,workOrderKind,type WorkOrderLine} from "@/lib/showpilot-work-orders";
+import {describe,expect,it,beforeEach} from "vitest";
+import {exportWorkBackup} from "@/lib/showpilot-backup";
+import {diffWorkOrders,loadWorkOrders,saveWorkOrders,workOrderKey,deckCountWarning,parseWorkOrderGrid,splitItemNotes,stageOrderSummary,stageSizeFrom,workOrderKind,type WorkOrderLine} from "@/lib/showpilot-work-orders";
 
 // Synthetic Momentus "Work Order Items" export (view "ShowPilot"). Column order
 // deliberately differs from the live view to prove headers are found by name.
@@ -124,4 +125,31 @@ describe("stage orders",()=>{
   expect(deckCountWarning(8,order)).toBe("Plan uses 8 decks; Momentus order has 9.");
   expect(deckCountWarning(9,order)).toBe("");
  });
+});
+
+describe("saved work orders",()=>{
+ const mem=new Map<string,string>();
+ const storage={get length(){return mem.size},key:(i:number)=>[...mem.keys()][i]??null,getItem:(k:string)=>mem.get(k)??null,
+  setItem:(k:string,v:string)=>{mem.set(k,v)},removeItem:(k:string)=>{mem.delete(k)},clear:()=>mem.clear()};
+ beforeEach(()=>{mem.clear();(globalThis as {localStorage?:unknown}).localStorage=storage;});
+ it("keys by Event ID only",()=>{
+  expect(workOrderKey("41193")).toBe("showpilot:work-orders:v1:event-id:41193");
+  expect(()=>workOrderKey("abc")).toThrow();
+ });
+ it("saves, loads and is included in work backups",()=>{
+  saveWorkOrders({eventId:"40001",importedAt:"2026-12-01T21:00:00Z",fileName:"wo.xlsx",lines:[l({})]});
+  expect(loadWorkOrders("40001")?.lines).toHaveLength(1);
+  expect(loadWorkOrders("40002")).toBeNull();
+  expect(Object.keys(exportWorkBackup(storage).data)).toContain("showpilot:work-orders:v1:event-id:40001");
+ });
+ it("shows what changed between imports",()=>{
+  const before=[l({units:1,order:"900001"}),l({order:"900002"})];
+  const after=[l({units:5,order:"900001"}),l({order:"900003"})];
+  const diff=diffWorkOrders(before,after);
+  expect(diff.added.map(x=>x.order)).toEqual(["900003"]);
+  expect(diff.removed.map(x=>x.order)).toEqual(["900002"]);
+  expect(diff.changed.map(c=>[c.before.units,c.after.units])).toEqual([[1,5]]);
+ });
+ it("an unchanged re-import has no differences",()=>
+  expect(diffWorkOrders([l({})],[l({changes:["Effective ..."]})])).toEqual({added:[],removed:[],changed:[]}));
 });
