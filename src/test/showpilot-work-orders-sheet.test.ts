@@ -13,7 +13,7 @@ describe("readWorkOrderSheet (Excel)",()=>{
    "Ordered Item Line Number","Venue - Event"];
   ws.getRow(2).values=head;
   ws.getRow(3).values=["Friday, December 4, 2026"];
-  const r=(values:Record<string,unknown>)=>head.map(h=>values[h]??null);
+  const r=(values:Record<string,ExcelJS.CellValue>):ExcelJS.CellValue[]=>head.map(h=>values[h]??null);
   ws.getRow(4).values=r({"Exhibitor - Order":"Acme Co","Exhibitor Booth Number":"412","Order Units":2,
    "Description":"10 amp - 120v: (25' Extension Cord & 6-Outlet Power Strip)","Start Date":new Date(Date.UTC(2026,11,4)),
    "Order":900001,"Item Status":"Open (O)","Event ID":40001,"Event":"Synthetic Expo","Space":"Exhibit Hall B (EXB)",
