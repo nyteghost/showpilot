@@ -186,3 +186,18 @@ describe("CAD floor plan: open doorway booth geometry", () => {
     expect(openOutlineBox(diagonal)).toBeNull();
   });
 });
+
+describe("floor map: placement notes from work orders", () => {
+  it("attaches notes to the booth's entry by order number", () => {
+    const e = buildEntries(wo(["Acme Acme 101 2.00 10 amp - 120v: (x)", "Bee Bee 102 1.00 20amp - 120v: Exhibit (x)"]),
+      new Map([["298243", ["Back left corner"]]]));
+    expect(e.find((x) => x.booth === "101")?.notes).toEqual(["Back left corner"]);
+  });
+  it("entries without notes have no badge", () => {
+    const e = buildEntries(wo(["Acme Acme 101 2.00 10 amp - 120v: (x)"]));
+    expect(e[0]!.notes).toEqual([]);
+    expect(drawFor(resolve(plan(), e).placed[0]!).noted).toBe(false);
+    const n = buildEntries(wo(["Acme Acme 101 2.00 10 amp - 120v: (x)"]), new Map([["298243", ["Center"]]]));
+    expect(drawFor(resolve(plan(), n).placed[0]!).noted).toBe(true);
+  });
+});

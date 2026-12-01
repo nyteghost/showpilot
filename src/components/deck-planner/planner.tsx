@@ -6,6 +6,7 @@ import { StageLayout, type LayoutStage, type PositionedLayoutStage } from "@/com
 import { crewPrintDocument, printCrewPages, type CrewPrintStage } from "@/lib/stage-crew-print";
 import { stageMemoryDraft } from "@/lib/showpilot-memory-notes";
 import {eventStageKey,stageHeaderForEvent,type LinkedStageEvent} from "@/lib/showpilot-event-stage";
+import {deckCountWarning,loadWorkOrders,stageOrderSummary} from "@/lib/showpilot-work-orders";
 import { LocalPlanningAssistant } from "@/components/showpilot-planning-assistant";
 import { allocateSingleDeckStages } from "@/lib/single-deck-allocation";
 import { EDGE_MODES, NO_EXTRAS, NO_PARTS, DEFAULT_HAVE, OPENING_FT, addParts, checkParts, parseHave, rampRunFt, stageParts } from "@/lib/stage-extras";
@@ -1459,6 +1460,16 @@ export function DeckPlanner({event}:{event:LinkedStageEvent}) {
   );
 
   const totalParts = enabledIndexes.reduce((acc, i) => addParts(acc, partsByStage[i] ?? NO_PARTS), NO_PARTS);
+  // Stage lines imported from Momentus work orders for this exact Event ID (read-only).
+  const momentusOrder = useMemo(() => stageOrderSummary(loadWorkOrders(event.eventId)?.lines ?? []), [event.eventId]);
+  const hasSavedStage = Object.keys(readStored<Record<string, SavedStage>>(keys.stages, {})).length > 0;
+  const startFromOrder = () => {
+    const size = momentusOrder?.sizes.length === 1 ? momentusOrder.sizes[0]! : null;
+    // Never overwrite a stage that was already saved for this event.
+    if (!size || size.heightIn < MIN_HEIGHT_IN || size.heightIn > MAX_HEIGHT_IN || Object.keys(readStored<Record<string, SavedStage>>(keys.stages, {})).length > 0) return;
+    writeStored(keys.stages, { s1: { width: size.width, length: size.length, heightIn: size.heightIn, heightText: String(size.heightIn), quantity: 1 } });
+    setClearKey((k) => k + 1);
+  };
   const have = { rail8: parseHave(haveText.rail8), rail4: parseHave(haveText.rail4), skirt8: parseHave(haveText.skirt8), ramp: parseHave(haveText.ramp) };
   const partLines = checkParts(totalParts, have);
   const shortLines = partLines.filter((l) => l.status === "short");
@@ -1634,6 +1645,22 @@ export function DeckPlanner({event}:{event:LinkedStageEvent}) {
           </p>
         </header>
 
+        {momentusOrder&&<section className="no-print mb-4 rounded-md border border-border bg-card p-3 text-sm" aria-label="Momentus stage order">
+          <p className="font-semibold">Momentus stage order</p>
+          <p className="text-xs text-muted-foreground">
+            {momentusOrder.decks} decks · {momentusOrder.stairs} stairs · {momentusOrder.rails} hand rails · {momentusOrder.skirts} skirting
+            {momentusOrder.firstDate?" · "+momentusOrder.firstDate+(momentusOrder.lastDate&&momentusOrder.lastDate!==momentusOrder.firstDate?" to "+momentusOrder.lastDate:""):""}
+          </p>
+          {momentusOrder.sizes.length
+            ?momentusOrder.sizes.map(z=><p key={z.text}>Size: {z.width}′ × {z.length}′ at {z.heightIn}″ <span className="text-xs text-muted-foreground">(from the Momentus {z.source}: “{z.text}”)</span></p>)
+            :<p className="font-medium text-amber-600">Size: verify — Momentus has no stage size for this order. Check the email or diagram.</p>}
+          {momentusOrder.sizes.length>1&&<p className="text-xs text-amber-600">More than one size is listed. Build each stage from the diagram.</p>}
+          {momentusOrder.notes.map(n=><p key={n} className="text-xs">Note: {n}</p>)}
+          {deckCountWarning(totalUsed.decks,momentusOrder)&&<p className="font-medium text-amber-600" role="alert">⚠ {deckCountWarning(totalUsed.decks,momentusOrder)}</p>}
+          {momentusOrder.sizes.some(z=>z.heightIn<MIN_HEIGHT_IN||z.heightIn>MAX_HEIGHT_IN)&&<p className="text-xs text-amber-600">A listed height is outside this planner's {MIN_HEIGHT_IN}–{MAX_HEIGHT_IN}″ range. Verify it with the client.</p>}
+          {momentusOrder.sizes.length===1&&!hasSavedStage&&momentusOrder.sizes[0]!.heightIn>=MIN_HEIGHT_IN&&momentusOrder.sizes[0]!.heightIn<=MAX_HEIGHT_IN&&<button type="button" onClick={startFromOrder}
+            className="mt-2 rounded-md border border-border bg-background px-3 py-1 text-xs font-semibold hover:bg-muted">Start stage from this order</button>}
+        </section>}
         <div className="no-print sticky top-0 z-20 mb-4 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-md border border-border bg-card/95 px-3 py-2 text-xs shadow-sm backdrop-blur" role="status">
           <span><span className="text-muted-foreground">Decks: </span><b>{totalUsed.decks}</b> used / {remainingFinal.decks} left</span>
           <span><span className="text-muted-foreground">Rails 8′/4′: </span><b>{totalParts.rail8}</b> / <b>{totalParts.rail4}</b></span>

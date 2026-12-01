@@ -1,6 +1,6 @@
 import {describe,expect,it,beforeEach} from "vitest";
 import {exportWorkBackup} from "@/lib/showpilot-backup";
-import {installList,planWorkOrderImport,diffWorkOrders,loadWorkOrders,saveWorkOrders,workOrderKey,deckCountWarning,parseWorkOrderGrid,splitItemNotes,stageOrderSummary,stageSizeFrom,workOrderKind,type WorkOrderLine} from "@/lib/showpilot-work-orders";
+import {workOrderFloorItems,installList,planWorkOrderImport,diffWorkOrders,loadWorkOrders,saveWorkOrders,workOrderKey,deckCountWarning,parseWorkOrderGrid,splitItemNotes,stageOrderSummary,stageSizeFrom,workOrderKind,type WorkOrderLine} from "@/lib/showpilot-work-orders";
 
 // Synthetic Momentus "Work Order Items" export (view "ShowPilot"). Column order
 // deliberately differs from the live view to prove headers are found by name.
@@ -193,4 +193,13 @@ describe("installList",()=>{
   expect(list[1]!.spaces.map(s=>[s.space,s.items.length])).toEqual([["Chattahoochee Ballroom (BRFULL)",2],["Room not listed — verify",1]]);
  });
  it("is empty without install items",()=>expect(installList([l({kind:"stage-deck"})])).toEqual([]));
+});
+
+describe("workOrderFloorItems",()=>{
+ it("keeps only booth power and carries its notes",()=>{
+  const items=workOrderFloorItems([
+   l({kind:"exhibitor-power",exhibitor:"Acme Co",booth:"412",units:2,description:"10 amp - 120v: (x)",order:"900200",notes:["Back left corner"]}),
+   l({kind:"room-power",order:"900201"}),l({kind:"stage-deck",order:"900202"})]);
+  expect(items).toEqual([{line:{pre:"Acme Co 412",units:2,desc:"10 amp - 120v: (x)",order:"900200"},notes:["Back left corner"]}]);
+ });
 });

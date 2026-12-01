@@ -243,3 +243,11 @@ export function installList(lines:readonly WorkOrderLine[]):{date:string;spaces:
  return [...byDate].sort(([a],[b])=>a.localeCompare(b)).map(([date,rooms])=>({date,
   spaces:[...rooms].sort(([a],[b])=>roomOrder(a,b)).map(([space,items])=>({space,items}))}));
 }
+
+// ---------- floor map ----------
+/** Booth power lines in the Floor Map's order-line shape, with their placement notes. */
+export function workOrderFloorItems(lines:readonly WorkOrderLine[]):{line:{pre:string;units:number;desc:string;order:string};notes:string[]}[]{
+ return lines.filter(l=>l.kind==="exhibitor-power").map(l=>({
+  line:{pre:[l.exhibitor.trim(),l.booth.trim()].filter(Boolean).join(" "),units:l.units,desc:l.description,order:l.order},
+  notes:l.notes}));
+}

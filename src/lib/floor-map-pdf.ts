@@ -152,6 +152,15 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, s: number, placed: Pl
       ctx.beginPath(); ctx.roundRect(rx, ry, rw, rh, fs * 0.25); ctx.fill(); ctx.stroke();
       d.tag.forEach((t, i) => { ctx.fillStyle = /^SCase/.test(t) || /^x/.test(t) ? (d.tagColor === "o" ? COLORS.ot : COLORS.yt) : "#000"; ctx.fillText(t, cx, top + lh * (i + 0.5)); });
     }
+    if (d.noted && d.cells.length) {
+      // "N" badge at the booth's top-right: this booth has a placement note in the side list / CSV.
+      const c = d.cells[0]!;
+      const r = Math.max(4, Math.min(c.w, c.h) * s * 0.16);
+      const bx = (c.x + c.w) * s - r - 1, by = c.y * s + r + 1;
+      ctx.beginPath(); ctx.arc(bx, by, r, 0, Math.PI * 2); ctx.fillStyle = "#111"; ctx.fill();
+      ctx.fillStyle = "#fff"; ctx.font = `bold ${r * 1.3}px Helvetica, Arial, sans-serif`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.fillText("N", bx, by + r * 0.05);
+    }
   }
   for (const c of pending) {
     ctx.strokeStyle = "#1a59f2"; ctx.lineWidth = Math.max(2, 1.2 * s); ctx.setLineDash([4 * s, 3 * s]);

@@ -52,11 +52,13 @@ export type Entry = {
   other: string[];
   orders: string[]; // order numbers seen (a repeat means the same order came twice)
   dupOrders: boolean;
+  /** Placement notes from Momentus work orders ("back left corner"). Text only, never used for drawing position. */
+  notes: string[];
 };
 
 const zero = (): Record<Kind, number> => ({ a10: 0, a20: 0, a30: 0, a60: 0, water: 0, air: 0, big: 0, showcase: 0, trackA: 0, trackB: 0, other: 0 });
 
-export function buildEntries(lines: OrderLine[]): Entry[] {
+export function buildEntries(lines: OrderLine[], notesByOrder?: ReadonlyMap<string, readonly string[]>): Entry[] {
   const map = new Map<string, Entry>();
   for (const l of lines) {
     const toks = l.pre.split(/\s+/).filter(Boolean);
@@ -67,7 +69,8 @@ export function buildEntries(lines: OrderLine[]): Entry[] {
     const nameKey = /^tbd$/i.test(booth) || !booth ? `|${exhibitor.toLowerCase()}` : "";
     const key = `${booth.toUpperCase()}${nameKey}`;
     let e = map.get(key);
-    if (!e) { e = { key, booth, exhibitor, counts: zero(), other: [], orders: [], dupOrders: false }; map.set(key, e); }
+    if (!e) { e = { key, booth, exhibitor, counts: zero(), other: [], orders: [], dupOrders: false, notes: [] }; map.set(key, e); }
+    for (const n of notesByOrder?.get(l.order) ?? []) if (!e.notes.includes(n)) e.notes.push(n);
     const { kind, mult } = classify(l.desc);
     if (kind === "other") e.other.push(`${l.units} × ${l.desc.split("(")[0]?.trim() ?? l.desc}`);
     else e.counts[kind] += l.units * mult;
@@ -420,7 +423,7 @@ export function resolve(p: Prims, entries: Entry[], answers: Answers = {}): Reso
 
 // ---------------------------------------------------------------- what to draw
 
-export type Draw = { cells: Box[]; fill: "y" | "o" | "yo" | null; squares: ("red" | "green" | "blue" | "purple")[]; tag: string[]; tagColor: "y" | "o" | "k"; label: string };
+export type Draw = { cells: Box[]; fill: "y" | "o" | "yo" | null; squares: ("red" | "green" | "blue" | "purple")[]; tag: string[]; tagColor: "y" | "o" | "k"; label: string; noted: boolean };
 
 export function drawFor(pl: Placed): Draw {
   const c = pl.entry.counts;
@@ -437,7 +440,7 @@ export function drawFor(pl: Placed): Draw {
   if (c.a60 > 0) squares.push("green");
   if (c.water > 0) squares.push("blue");
   if (c.air > 0) squares.push("purple");
-  return { cells: pl.cells, fill: yellow && orange ? "yo" : yellow ? "y" : orange ? "o" : null, squares, tag, tagColor: orange && !yellow ? "o" : yellow ? "y" : "k", label: pl.entry.booth };
+  return { cells: pl.cells, fill: yellow && orange ? "yo" : yellow ? "y" : orange ? "o" : null, squares, tag, tagColor: orange && !yellow ? "o" : yellow ? "y" : "k", label: pl.entry.booth, noted: (pl.entry.notes?.length ?? 0) > 0 };
 }
 
 export const COLORS = {
@@ -447,8 +450,8 @@ export const COLORS = {
 } as const;
 
 export function placedCsv(placed: Placed[]): string {
-  const rows = [["Booth", "Exhibitor", "10 amp", "20 amp", "30 amp", "60 amp", "Water", "Air", "Showcases", "Track A", "Track B"]];
-  for (const { entry: e } of placed) rows.push([e.booth, e.exhibitor, ...(["a10", "a20", "a30", "a60", "water", "air", "showcase", "trackA", "trackB"] as Kind[]).map((k) => String(e.counts[k]))]);
+  const rows = [["Booth", "Exhibitor", "10 amp", "20 amp", "30 amp", "60 amp", "Water", "Air", "Showcases", "Track A", "Track B", "Notes"]];
+  for (const { entry: e } of placed) rows.push([e.booth, e.exhibitor, ...(["a10", "a20", "a30", "a60", "water", "air", "showcase", "trackA", "trackB"] as Kind[]).map((k) => String(e.counts[k])), (e.notes ?? []).join(" | ")]);
   return rows.map((r) => r.map((v) => (/[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v)).join(",")).join("\n");
 }
 

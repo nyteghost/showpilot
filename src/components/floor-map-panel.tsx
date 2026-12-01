@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Download, FileUp, MapPin, RotateCcw, ZoomIn, ZoomOut, Maximize2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import {loadWorkOrders,workOrderFloorItems} from "@/lib/showpilot-work-orders";
 import { buildEntries, cellAround, locate, mergeTexts, parseBooth, parseWorkOrderLines, parseShowPilotItemLines, type ShowPilotItem, placedCsv, planKey, questionsCsv, resolve, type Answers, type Box, type Entry, type Question } from "@/lib/floor-map";
 import type { PlanDoc } from "@/lib/floor-map-pdf";
 import { LocalPlanningAssistant } from "@/components/showpilot-planning-assistant";
@@ -130,14 +131,21 @@ export function FloorMapPanel({initialEventDocuments,selectedEventId=""}:{initia
         // Only color booths after the separately verified itemized work order
         // is supplied — no utility data or booth orders are invented.
         const doc=await pdf.readPlan(planFile,page);
-        setEntries([]);setRows(0);setItemized([]);setNoteHints([]);
+        // Booth power imported from Momentus work orders for this exact Event ID.
+        const savedOrders=targetEventId?loadWorkOrders(targetEventId):null;
+        const floorItems=savedOrders?workOrderFloorItems(savedOrders.lines):[];
+        const notesByOrder=new Map<string,string[]>();
+        for(const it of floorItems)notesByOrder.set(it.line.order,[...new Set([...(notesByOrder.get(it.line.order)??[]),...it.notes])]);
+        setEntries(buildEntries(floorItems.map(it=>it.line),notesByOrder));setRows(floorItems.length);setItemized([]);setNoteHints([]);
         setPlan(doc);setName(planFile.name);setFiles(fs);setEventId(targetEventId);
         setSaved(load(planKey(planFile.name+(targetEventId?" · #"+targetEventId:""),doc.prims)));
         const scale=pdf.pickScale(doc.prims);
         const canvas=document.createElement("canvas");
         await doc.render(canvas,scale);
         base.current=canvas;geom.current={s:scale,band:0};
-        setStatus("Event hall layout loaded. If this event has saved Better Work Order Items, choose its Event ID and load its documents to color matching booths.");
+        setStatus(floorItems.length
+          ?"Booth power from Momentus work orders imported "+new Date(savedOrders!.importedAt).toLocaleString()+". Booths marked N have a placement note (listed below the map and in the CSV)."
+          :"Event hall layout loaded. If this event has saved Better Work Order Items, choose its Event ID and load its documents to color matching booths.");
         return;
       }
       if (!lines.length) {
@@ -406,6 +414,11 @@ export function FloorMapPanel({initialEventDocuments,selectedEventId=""}:{initia
         <>
           <p className="text-xs text-muted-foreground">{name} · {rows} order lines read · {entries.length} exhibitors</p>
           <p className="text-sm font-medium">{resolved.placed.length} colored · {blocking.length} need your answer{checks.length ? ` · ${checks.length} to double-check` : ""}</p>
+          {entries.some(e=>e.notes.length)&&<details open className="rounded-md border p-2 text-sm">
+            <summary className="cursor-pointer font-semibold">Placement notes ({entries.filter(e=>e.notes.length).length} booths)</summary>
+            <ul className="mt-1 list-disc space-y-0.5 pl-5">{entries.filter(e=>e.notes.length).map(e=>
+              <li key={e.key}><strong>{e.booth||"No booth"}</strong> {e.exhibitor}: {e.notes.join(" · ")}</li>)}</ul>
+          </details>}
           {open.length>0&&<LocalPlanningAssistant kind="floor"
             memoryQuery={[name,eventId,...open.slice(0,3).map(q=>q.booth+" "+q.exhibitor)].join(" ").slice(0,160)}
             context={{
