@@ -1,0 +1,133 @@
+/**
+ * Momentus / Ungerboeck "Work Order Items" export (CGC view "ShowPilot").
+ * One export per show feeds Stage Planner, Floor Map booth notes and the
+ * per-show install list. Pure logic; ExcelJS only turns the sheet into a grid.
+ *
+ * Accuracy rules: CGC lines only; Event ID is the only link to a show;
+ * Momentus' automatic change log is never treated as an instruction.
+ */
+
+export type WorkOrderKind="stage-deck"|"stage-stairs"|"stage-rail"|"stage-skirt"|"stage-power"
+ |"exhibitor-power"|"room-power"|"service-desk"|"banner"|"other";
+export type WorkOrderLine={
+ eventId:string;event:string;space:string;exhibitor:string;booth:string;
+ description:string;units:number;startDate:string;endDate:string;
+ order:string;lineNo:string;status:string;
+ /** Human instructions only. */
+ notes:string[];
+ /** Momentus change-log entries ("Units changed from … by user …"). */
+ changes:string[];
+ kind:WorkOrderKind;
+};
+export type WorkOrderImport={lines:WorkOrderLine[];skipped:{cepac:number;cancelled:number;noEventId:number}};
+
+const CHANGE_LOG=/^Effective \d{1,2}\/\d{1,2}\/\d{2,4} \d{1,2}:\d{2} ?[AP]M .*? by user \S+/i;
+
+/** Splits Momentus "Item Notes" into human notes and automatic change-log entries.
+ * Entries are only split before "Effective mm/dd/yy", so text such as "2pm - 5pm" stays whole. */
+export function splitItemNotes(text:string):{notes:string[];changes:string[]}{
+ const notes:string[]=[],changes:string[]=[];
+ const clean=(s:string)=>s.replace(/^\s*-\s*/,"").replace(/\s+/g," ").trim();
+ for(const raw of text.trim().split(/\s+-\s+(?=Effective \d{1,2}\/\d{1,2}\/\d{2,4}\s)/i)){
+  const part=clean(raw);
+  if(!part)continue;
+  const log=part.match(CHANGE_LOG);
+  if(!log){notes.push(part);continue;}
+  changes.push(log[0]);
+  const rest=clean(part.slice(log[0].length));
+  if(rest)notes.push(rest);
+ }
+ return {notes,changes};
+}
+
+/** Item type from the description. 100A+ and Non-Exhibit / BR/MR power are never booth power. */
+export function workOrderKind(description:string,exhibitor:string,booth:string):WorkOrderKind{
+ const d=description.toLowerCase();
+ const amps=Number(d.match(/(\d+)\s*amp/)?.[1]??NaN);
+ if(Number.isFinite(amps)){
+  if(/\bstage\b/.test(d))return "stage-power";
+  if(amps>=100||/non-exhibit|br\/mr/.test(d))return "room-power";
+  return exhibitor.trim()||booth.trim()?"exhibitor-power":"room-power";
+ }
+ if(/^stage\s+stairs|\bstage stairs\b/.test(d))return "stage-stairs";
+ if(/\bstage\b.*\bhand ?rail|\bstage rail/.test(d))return "stage-rail";
+ if(/\bstage\b.*\bskirt/.test(d))return "stage-skirt";
+ if(/^stage\b.*(deck|section)|\bstage deck\b/.test(d))return "stage-deck";
+ if(/service desk/.test(d))return "service-desk";
+ if(/banner/.test(d))return "banner";
+ return "other";
+}
+
+const isoDate=(value:string):string=>{
+ const v=value.trim();
+ const iso=v.match(/^(\d{4})-(\d{2})-(\d{2})/);
+ if(iso)return iso[1]+"-"+iso[2]+"-"+iso[3];
+ const us=v.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2}|\d{4})$/);
+ if(!us)return "";
+ const year=us[3]!.length===2?2000+Number(us[3]):Number(us[3]);
+ return year+"-"+us[1]!.padStart(2,"0")+"-"+us[2]!.padStart(2,"0");
+};
+
+const REQUIRED=["event id","description","order units","venue - event"];
+
+/** Rows of cell text → work order lines. Null when this is not the Work Order Items export. */
+export function parseWorkOrderGrid(grid:string[][]):WorkOrderImport|null{
+ const norm=(s:unknown)=>String(s??"").trim().toLowerCase();
+ const headerRow=grid.slice(0,10).findIndex(r=>REQUIRED.every(h=>r.some(c=>norm(c)===h)));
+ if(headerRow<0)return null;
+ const header=grid[headerRow]!.map(norm);
+ const col=(name:string)=>header.indexOf(name);
+ const at=(r:string[],name:string)=>{const i=col(name);return i<0?"":String(r[i]??"").trim();};
+ const out:WorkOrderLine[]=[];
+ const skipped={cepac:0,cancelled:0,noEventId:0};
+ const seen=new Set<string>();
+ for(const r of grid.slice(headerRow+1)){
+  const description=at(r,"description");
+  const units=Number(at(r,"order units").replace(/,/g,""));
+  // Title, date-group and event-group rows carry no item and no units.
+  if(!description||!Number.isFinite(units)||units<=0)continue;
+  const space=at(r,"space");
+  if(!/\bCGC\b/i.test(at(r,"venue - event"))||/^PAC\b/i.test(space)){skipped.cepac++;continue;}
+  if(/cancel/i.test(at(r,"item status"))){skipped.cancelled++;continue;}
+  const eventId=at(r,"event id").match(/^\d{3,12}$/)?.[0]??"";
+  if(!eventId){skipped.noEventId++;continue;}
+  const order=at(r,"order"),lineNo=at(r,"ordered item line number");
+  const key=order||lineNo?eventId+"|"+order+"#"+lineNo:r.join("\u0001");
+  if(seen.has(key))continue;
+  seen.add(key);
+  const exhibitor=at(r,"exhibitor - order"),booth=at(r,"exhibitor booth number");
+  const {notes,changes}=splitItemNotes([at(r,"item notes"),at(r,"notes"),at(r,"note")]
+   .filter(Boolean).map(t=>/^\s*-/.test(t)?t:"- "+t).join(" "));
+  out.push({eventId,event:at(r,"event"),space,exhibitor,booth,description,units,
+   startDate:isoDate(at(r,"start date")),endDate:isoDate(at(r,"end date")),
+   order,lineNo,status:at(r,"item status"),notes,changes,
+   kind:workOrderKind(description,exhibitor,booth)});
+ }
+ return {lines:out,skipped};
+}
+
+/** Reads the first sheet of an .xlsx export into a grid and parses it. */
+export async function readWorkOrderSheet(file:File):Promise<WorkOrderImport|null>{
+ const module=await import("exceljs");
+ const ExcelJS=module.default??module;
+ const wb=new ExcelJS.Workbook();
+ await wb.xlsx.load(await file.arrayBuffer());
+ const ws=wb.worksheets[0];
+ if(!ws)return null;
+ const text=(v:unknown):string=>{
+  if(v instanceof Date)return Number.isFinite(v.getTime())?v.toISOString().slice(0,10):"";
+  if(v&&typeof v==="object"){
+   if("result" in v)return text((v as {result:unknown}).result);
+   if("richText" in v&&Array.isArray((v as {richText:unknown[]}).richText))
+    return (v as {richText:{text:string}[]}).richText.map(x=>x.text).join("");
+   if("text" in v)return String((v as {text:unknown}).text??"");
+  }
+  return v===null||v===undefined?"":String(v);
+ };
+ const width=Math.min(80,Math.max(1,ws.columnCount));
+ const grid:string[][]=[];
+ ws.eachRow({includeEmpty:true},row=>{
+  grid.push(Array.from({length:width},(_,c)=>text(row.getCell(c+1).value).trim()));
+ });
+ return parseWorkOrderGrid(grid);
+}
