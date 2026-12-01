@@ -155,8 +155,9 @@ export async function readEventSheet(file: File): Promise<EventRow[] | null> {
     }
     return v===null||v===undefined?"":String(v).trim();
   };
+  // Read the full header width: the CGC view puts Usage after its 22nd column.
   const firstRows=Array.from({length:Math.min(10,ws.rowCount)},(_,r)=>
-    Array.from({length:Math.min(20,ws.columnCount||20)},(_,c)=>text(ws.getRow(r+1).getCell(c+1).value)));
+    Array.from({length:Math.min(60,Math.max(20,ws.columnCount||20))},(_,c)=>text(ws.getRow(r+1).getCell(c+1).value)));
   const legacy=firstRows.slice(0,3).some(row=>row.some(v=>/^for scheduling$/i.test(v)));
   const newer=firstRows.slice(0,5).some(row=>row.some(v=>/^showpilot\s*-\s*event schedule$/i.test(v)));
   const headerRow=firstRows.findIndex(row=>["Start Time","End Time","Description","Space"]
@@ -196,7 +197,7 @@ export async function readEventSheet(file: File): Promise<EventRow[] | null> {
   const cStart=col("Start Time"),cEnd=col("End Time"),cDesc=col("Description"),cSpace=col("Space"),
     cId=col("Event ID"),cStatus=col("Status - Event"),cEvent=col("Event"),
     cBookedStart=col("Start Time - Event"),cBookedEnd=col("End Time - Event"),
-    cAttendance=col("Contracted Attendance");
+    cAttendance=col("Contracted Attendance"),cUsage=col("Usage");
   const grouped=newer||(!legacy&&cId>0&&cStatus>0&&col("Start Time - Event")>0);
   if(!legacy&&!grouped)return null;
   if(!cStart||!cEnd||!cDesc||!cSpace)return null;
@@ -237,7 +238,9 @@ export async function readEventSheet(file: File): Promise<EventRow[] | null> {
     const bookedEnd=cBookedEnd?clock(row.getCell(cBookedEnd).value):"";
     const rawAttendance=cAttendance?Number(text(row.getCell(cAttendance).value)):0;
     const attendance=Number.isFinite(rawAttendance)&&rawAttendance>0?rawAttendance:parentAttendance;
-    rows.push({level:2,usage:"",start,end:clock(row.getCell(cEnd).value),
+    // Momentus Usage, e.g. "Move In (IN)" or "No Activity (NA)"; blank in older exports.
+    const usage=cUsage?text(row.getCell(cUsage).value):"";
+    rows.push({level:2,usage,start,end:clock(row.getCell(cEnd).value),
       description:text(row.getCell(cDesc).value),space:text(row.getCell(cSpace).value),
       event:parent,
       ...(bookedStart?{bookingStart:bookedStart}:{}),

@@ -20,7 +20,7 @@ export const eventScheduleDate=(value:string):string=>{
 };
 const around=(items:ScheduleTextItem[],x:number,hi:number)=>clean(items.filter(i=>i.x>=x-9&&i.x<hi-9).map(i=>i.str).join(" "));
 const wordX=(items:ScheduleTextItem[],rx:RegExp)=>items.find(i=>rx.test(clean(i.str)))?.x;
-type Header={start:number;end:number;description:number;space:number;eventStart:number;eventId:number;status:number;attendance:number};
+type Header={start:number;end:number;description:number;space:number;eventStart:number;eventId:number;status:number;attendance:number;usage?:number};
 const headerFor=(items:ScheduleTextItem[]):Header|null=>{
  const names=items.map(i=>clean(i.str));
  const full=names.join(" ");
@@ -35,7 +35,10 @@ const headerFor=(items:ScheduleTextItem[]):Header|null=>{
  const first=starts[0]!.x,second=ends[0]!.x;
  const eventStart=starts[1]?.x ?? space+(eventId-space)*0.4;
  if(!(first<second&&second<description&&description<space&&space<eventId))return null;
- return {start:first,end:second,description,space,eventStart,eventId,status:status??eventId+40,attendance:attendance??eventId+100};
+ // Optional Usage column (added to the CGC view Dec 2026); only trusted to the right of Event ID.
+ const usage=wordX(items,/^Usage$/i);
+ return {start:first,end:second,description,space,eventStart,eventId,status:status??eventId+40,attendance:attendance??eventId+100,
+  ...(usage!==undefined&&usage>eventId?{usage}:{})};
 };
 const normalizedTime=(value:string)=>clean(value).match(TIME)?.[0]?.replace(/\s+/g," ").toUpperCase()??"";
 export function readShowPilotEventSchedulePages(pages:SchedulePdfPage[]):EventRow[]{
@@ -58,7 +61,10 @@ export function readShowPilotEventSchedulePages(pages:SchedulePdfPage[]):EventRo
     const id=around(line,header.eventId,header.status).match(/\b\d{4,7}\b/)?.[0]??"";
     // A misaligned event ID is safer as an empty ID than the attendance count.
     const status=around(line,header.status,header.attendance);
-    last={level:2,usage:"",start:normalizedTime(times[0]!),end:normalizedTime(times[1]!),
+    // Accept only a real "Name (CODE)" value so a stray date or time never becomes a Usage.
+    const usageText=header.usage!==undefined?around(line,header.usage,Infinity):"";
+    const usage=/^[A-Za-z][A-Za-z/&.\s-]*\([A-Za-z0-9]{1,6}\)$/.test(usageText)?usageText:"";
+    last={level:2,usage,start:normalizedTime(times[0]!),end:normalizedTime(times[1]!),
       description:desc,space,event:eventName,
       ...(id?{eventId:id}:{}),...(status?{status}:{}),date};
     rows.push(last);

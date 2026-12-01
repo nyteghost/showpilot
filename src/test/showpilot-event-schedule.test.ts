@@ -165,4 +165,28 @@ describe("ShowPilot - Event Schedule Excel",()=>{
   const file=new NodeFile([new Uint8Array(await wb.xlsx.writeBuffer())],"monthly.xlsx") as unknown as File;
   expect(await readEventSheet(file)).toBeNull();
  });
+ it("reads the Usage column even when it is past column 20, as in the CGC view",async()=>{
+  const wb=new ExcelJS.Workbook(),ws=wb.addWorksheet("Sheet1");
+  ws.getCell("A1").value="ShowPilot - Event Schedule";
+  // Same column order as the saved CGC view, with Usage added at the far right (column 23).
+  ws.getRow(2).values=["Start Day of Week","Start/End Time","Start Date - Event","Start Date","Start Time","End Time",
+   "Event","Event ID","Description","Space","Start Time - Event","End Time - Event","Status - Event","Contracted Attendance",
+   "Out Date - Event","Out Time - Event","In Date - Event","In Time - Event","End Date - Event","End Date","End","End Day of Week","Usage"];
+  const fn=(desc:string,start:string,end:string,usage:string)=>["Friday",start+" - "+end,"12/05/26","12/04/26",start,end,
+   "Synthetic Expo",40001,desc,"Exhibit Hall CD (EXCD)","06:00 AM","11:59 PM","Definite (30)",0,
+   "12/05/26","11:59 PM","12/04/26","06:00 AM","12/05/26","12/04/26","12/04/26 "+end,"Friday",usage];
+  ws.getRow(3).values=fn("Banner Hanging","06:00 AM","02:00 PM","No Activity (NA)");
+  ws.getRow(4).values=fn("Exhibit Service Orders","06:00 AM","11:59 PM","Exhibit Service Orders (ESO)");
+  ws.getRow(5).values=fn("Early - Exhibitor Move In","02:00 PM","05:00 PM","Move In (IN)");
+  const file=new NodeFile([new Uint8Array(await wb.xlsx.writeBuffer())],"ShowPilot Event Schedule.xlsx") as unknown as File;
+  const rows=await readEventSheet(file);
+  expect(rows).toMatchObject([
+   {date:"2026-12-04",usage:"No Activity (NA)",description:"Banner Hanging",eventId:"40001",event:"Synthetic Expo"},
+   {date:"2026-12-04",usage:"Exhibit Service Orders (ESO)"},
+   {date:"2026-12-04",usage:"Move In (IN)",description:"Early - Exhibitor Move In"},
+  ]);
+  const entries=summarizeEvents(rows??[]);
+  expect(entries.map(e=>[e.code,e.start,e.end])).toEqual(expect.arrayContaining([["MI",360,840],["Exmi",840,1020]]));
+  expect(entries.some(e=>e.code==="S")).toBe(false);
+ });
 });

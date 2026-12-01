@@ -100,6 +100,7 @@ export function classifyEvent(row: EventRow): EventCode | null {
   if (BANNER_HANG_RE.test(desc) && !/move.?out|tear.?down|dismantle|remov(?:al|e)/.test(desc)) return "MI";
   if (usage.includes("move in")) {
     if (/service desk/.test(desc)) return "Exmi";
+    if (/client arrival/.test(desc)) return "Arr";
     if (/early access|freight|registration/.test(desc)) return null;
     return /exhibitor/.test(desc) ? "Exmi" : "MI";
   }
@@ -107,7 +108,46 @@ export function classifyEvent(row: EventRow): EventCode | null {
     if (/access|inspection|walk/.test(desc)) return null;
     return "S";
   }
-  return null;
+  return classifyByUsageCode(usageCode(row.usage), row.description);
+}
+
+/** Usage codes that are booking/order containers rather than room activity. */
+const ADMIN_USAGE=new Set(["100","ESO"]);
+
+/** "Move In (IN)" -> "IN". Momentus/Ungerboeck shows each function's Usage as "Name (CODE)". */
+export function usageCode(usage: string): string {
+  const code = usage.trim().match(/\(([A-Za-z0-9]{1,6})\)\s*$/)?.[1];
+  if (code) return code.toUpperCase();
+  const name = usage.trim().toLowerCase();
+  const byName: Record<string, string> = {
+    "booking function": "100", "exhibit service orders": "ESO", "no activity": "NA",
+    lunch: "LUN", dinner: "DIN", breakfast: "BKF", meeting: "MTG", reception: "RC",
+    "cash bar": "CB", "hosted bar": "HB", break: "BRK", concessions: "CON",
+  };
+  return byName[name] ?? "";
+}
+
+/**
+ * Usage codes other than Move In / Move Out / Event (EVT), as they appear in the
+ * CGC "ShowPilot - Event Schedule" view. A clear code decides the line; any
+ * other code falls back to the description rules, so a new or unusual code is
+ * never treated worse than an export without a Usage column.
+ */
+function classifyByUsageCode(code: string, description: string): EventCode | null {
+  switch (code) {
+    // Administrative containers and order placeholders: no engineering line of their own.
+    case "100": case "ESO": return null; // see ADMIN_USAGE
+    // "No Activity" is never show-open time (e.g. Banner Hanging, Exhibitor Service Desk):
+    // keep whatever move-in/service-desk meaning the description has, but never "S".
+    case "NA": { const d = classifyByDescription(description); return d === "S" ? null : d; }
+    case "LUN": return "Lunch";
+    case "DIN": return "Dinner";
+    case "BKF": return "Breakfast";
+    case "MTG": return "MTG";
+    case "RC": case "CB": case "HB": return "Food";
+    case "BRK": case "CON": return null;
+    default: return classifyByDescription(description);
+  }
 }
 
 
@@ -147,6 +187,9 @@ export function summarizeEvents(rows: EventRow[], preserveCombinedSpaces = false
    JSON.stringify([date,space,eventId||"name:"+name.trim().toLowerCase()]);
   for(const row of rows){
    if(row.level<=1||classifyEvent(row)!==null||!row.space.trim())continue;
+   // Booking Function / Exhibit Service Orders placeholders span the whole booked
+   // day; they are paperwork, not people in the room, so they never stretch hours.
+   if(ADMIN_USAGE.has(usageCode(row.usage)))continue;
    if(!/^\d{1,2}:\d{2}\s*[AP]M$/i.test(row.start.trim())||
       !/^\d{1,2}:\d{2}\s*[AP]M$/i.test(row.end.trim()))continue;
    const start=parseReportTime(row.start),end=parseReportTime(row.end);
