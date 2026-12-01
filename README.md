@@ -241,6 +241,13 @@ To start a new release series, update the major/minor parts of the source `packa
 
 **Venue scope:** ONLY **Cobb Convention Center-Atlanta**. **Cobb Energy Performing Arts Centre (CEPAC)** is a separate building and must never be included in automatically generated convention-center event or staffing plans. Unknown space labels require review rather than automatic approval.
 
+**Momentus Usage codes.** The Event Functions view **ShowPilot - Event Schedule** includes the **Usage** column. ShowPilot trusts clear codes (Move In, Move Out, Event, No Activity, Exhibit Service Orders, meals, meetings, breaks) before guessing from the description. Exhibit Service Orders and Booking Function lines never become show time or stretch room hours. Older exports without Usage still work.
+
+**Momentus work orders (stages, power, install notes).** In Momentus open **Work Orders → Work Order Items → view ShowPilot** and export to Excel (widen the Start Date filter for a show more than 60 days out). In **Events**, use **Import Momentus work orders (Excel)**. ShowPilot keeps CGC lines only, matches them to saved shows by exact Event ID, removes Momentus' automatic "Units changed … by user" history from the notes, and shows what changed when you re-import. Then:
+- **Stage & Deck Planner** shows the ordered decks, stairs, rails, skirting and dates. It shows a size only when Momentus states one (e.g. "Stage Size 24x12x32"); otherwise it says **Size: verify** — check the email or diagram. It warns when the plan's deck count differs from the order and never overwrites a stage you already saved.
+- **Floor Maps** colors booth power from the work orders when no itemized PDF is loaded, and marks booths with a placement note with **N** (notes listed under the map and in the CSV).
+- **Events → Overview → Install list** shows room power (Non-Exhibit, BR/MR, 100A+), stage power, the engineering service desk (with hours) and banners by date and room, with a Print button.
+
 ### 2. My Shifts and calendar export
 
 - Import your personal shifts from an Excel monthly schedule or paste rows directly from the schedule workbook.
