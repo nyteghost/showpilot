@@ -1,6 +1,6 @@
 import {describe,expect,it,beforeEach} from "vitest";
 import {exportWorkBackup} from "@/lib/showpilot-backup";
-import {diffWorkOrders,loadWorkOrders,saveWorkOrders,workOrderKey,deckCountWarning,parseWorkOrderGrid,splitItemNotes,stageOrderSummary,stageSizeFrom,workOrderKind,type WorkOrderLine} from "@/lib/showpilot-work-orders";
+import {planWorkOrderImport,diffWorkOrders,loadWorkOrders,saveWorkOrders,workOrderKey,deckCountWarning,parseWorkOrderGrid,splitItemNotes,stageOrderSummary,stageSizeFrom,workOrderKind,type WorkOrderLine} from "@/lib/showpilot-work-orders";
 
 // Synthetic Momentus "Work Order Items" export (view "ShowPilot"). Column order
 // deliberately differs from the live view to prove headers are found by name.
@@ -152,4 +152,28 @@ describe("saved work orders",()=>{
  });
  it("an unchanged re-import has no differences",()=>
   expect(diffWorkOrders([l({})],[l({changes:["Effective ..."]})])).toEqual({added:[],removed:[],changed:[]}));
+});
+
+describe("planWorkOrderImport",()=>{
+ const show=(eventId:string,showName="Synthetic Expo",rooms="Hall B")=>({key:"k-"+eventId+showName,eventId,showName,showDate:"2026-12-05",rooms});
+ const imp=(lines:WorkOrderLine[])=>({lines,skipped:{cepac:0,cancelled:0,noEventId:0}});
+ it("matches exact Event IDs only",()=>{
+  const plan=planWorkOrderImport(imp([l({eventId:"40001"})]),[show("40009","Synthetic Expo")],()=>null);
+  expect(plan.matched).toEqual([]);
+  expect(plan.unmatched).toEqual([{eventId:"40001",event:"Synthetic Expo",count:1}]);
+ });
+ it("unmatched ids are reported, not saved",()=>{
+  const plan=planWorkOrderImport(imp([l({eventId:"40001"}),l({eventId:"40002",order:"9"}),l({eventId:"40002",order:"10"})]),[show("40001")],()=>null);
+  expect(plan.matched.map(m=>[m.show.eventId,m.lines.length,m.diff])).toEqual([["40001",1,null]]);
+  expect(plan.unmatched.map(u=>[u.eventId,u.count])).toEqual([["40002",2]]);
+ });
+ it("never matches a CEPAC show record",()=>{
+  const plan=planWorkOrderImport(imp([l({})]),[show("40001","Synthetic Gala","Cobb Energy Performing Arts Centre")],()=>null);
+  expect(plan.matched).toEqual([]);
+ });
+ it("compares with the previous import",()=>{
+  const prev={eventId:"40001",importedAt:"",fileName:"",lines:[l({units:1})]};
+  const plan=planWorkOrderImport(imp([l({units:3})]),[show("40001")],id=>id==="40001"?prev:null);
+  expect(plan.matched[0]!.diff?.changed).toHaveLength(1);
+ });
 });

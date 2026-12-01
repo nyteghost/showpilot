@@ -4,6 +4,7 @@ import {Button} from "@/components/ui/button";
 import {ShowPilotEventDocuments} from "@/components/showpilot-event-documents";
 import {ShowPilotEventZipImport} from "@/components/showpilot-event-zip-import";
 import {ShowPilotExhibitorOrdersImport} from "@/components/showpilot-exhibitor-orders-import";
+import {ShowPilotWorkOrdersImport} from "@/components/showpilot-work-orders-import";
 import {PreConPanel} from "@/components/showpilot-precon-panel";
 import {PostConPanel} from "@/components/showpilot-postcon-panel";
 import {decodePreCon,type PreConDraft} from "@/lib/showpilot-precon";
@@ -196,6 +197,9 @@ export function ShowPilotEventsPanel({active=true,stagePlanner,floorMaps,openEve
   <ShowPilotExhibitorOrdersImport shows={shows} onSaved={key=>{
    setSelectedKey(key);setFilesRevision(n=>n+1);selectSection("documents");
    setMessage("Exhibitor Work Orders saved under the matching Event ID.");
+  }}/>
+  <ShowPilotWorkOrdersImport shows={shows} onSaved={key=>{
+   setSelectedKey(key);setFilesRevision(n=>n+1);selectSection("overview");
   }}/>
   <div className="flex flex-wrap gap-2 rounded-lg border p-2" role="tablist" aria-label="Events sections">
    {([

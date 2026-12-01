@@ -201,3 +201,25 @@ export function diffWorkOrders(before:readonly WorkOrderLine[],after:readonly Wo
   changed:after.flatMap(l=>{const b=old.get(identity(l));return b&&fingerprint(b)!==fingerprint(l)?[{before:b,after:l}]:[];}),
  };
 }
+
+// ---------- import review ----------
+type ImportShow={key:string;eventId:string;showName:string;showDate:string;rooms:string;startDate?:string};
+export type WorkOrderImportPlan<S extends ImportShow=ImportShow>={
+ matched:{show:S;lines:WorkOrderLine[];diff:WorkOrderDiff|null}[];
+ unmatched:{eventId:string;event:string;count:number}[];
+};
+/** Groups lines by Event ID and attaches them only to a saved CGC show with that exact ID. */
+export function planWorkOrderImport<S extends ImportShow>(imp:WorkOrderImport,shows:readonly S[],
+ previous:(eventId:string)=>SavedWorkOrders|null):WorkOrderImportPlan<S>{
+ const byId=new Map<string,WorkOrderLine[]>();
+ for(const line of imp.lines)byId.set(line.eventId,[...(byId.get(line.eventId)??[]),line]);
+ const plan:WorkOrderImportPlan<S>={matched:[],unmatched:[]};
+ for(const [eventId,lines] of byId){
+  const candidates=shows.filter(s=>s.eventId.trim()===eventId&&
+   !/\b(?:CEPAC|Cobb Energy|Performing Arts)\b/i.test(s.showName+" "+s.rooms));
+  if(candidates.length!==1){plan.unmatched.push({eventId,event:lines[0]!.event,count:lines.length});continue;}
+  const prev=previous(eventId);
+  plan.matched.push({show:candidates[0]!,lines,diff:prev?diffWorkOrders(prev.lines,lines):null});
+ }
+ return plan;
+}
