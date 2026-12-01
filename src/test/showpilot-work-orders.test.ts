@@ -1,5 +1,5 @@
 import {describe,expect,it} from "vitest";
-import {parseWorkOrderGrid,splitItemNotes,workOrderKind} from "@/lib/showpilot-work-orders";
+import {deckCountWarning,parseWorkOrderGrid,splitItemNotes,stageOrderSummary,stageSizeFrom,workOrderKind,type WorkOrderLine} from "@/lib/showpilot-work-orders";
 
 // Synthetic Momentus "Work Order Items" export (view "ShowPilot"). Column order
 // deliberately differs from the live view to prove headers are found by name.
@@ -91,4 +91,37 @@ describe("parseWorkOrderGrid",()=>{
  });
  it("accepts ISO dates from Excel date cells",()=>
   expect(parseWorkOrderGrid(grid({"Start Date":"2026-12-04"}))!.lines[0]!.startDate).toBe("2026-12-04"));
+});
+
+const l=(p:Partial<WorkOrderLine>):WorkOrderLine=>({eventId:"40001",event:"Synthetic Expo",space:"Ballroom ABEG (BRABEG)",
+ exhibitor:"",booth:"",description:"Stage Deck Piece: 4' x 8'",units:1,startDate:"2026-12-11",endDate:"2026-12-12",
+ order:"900100",lineNo:"1",status:"Open (O)",notes:[],changes:[],kind:"stage-deck",...p});
+
+describe("stage orders",()=>{
+ it("reads a size written in the description",()=>
+  expect(stageSizeFrom(l({description:"Stage Deck Piece: 4' x 8' Stage Size 24x12x32"})))
+   .toMatchObject({width:24,length:12,heightIn:32,source:"description"}));
+ it("reads a size written in a note",()=>
+  expect(stageSizeFrom(l({notes:["Stage Size: 24x12x32"]}))).toMatchObject({width:24,length:12,heightIn:32,source:"note"}));
+ it("converts a height in feet",()=>
+  expect(stageSizeFrom(l({description:"Stage Deck Piece: 12x16x3ft"}))).toMatchObject({width:12,length:16,heightIn:36}));
+ it("never treats the 4x8 deck itself as a stage size",()=>
+  expect(stageSizeFrom(l({}))).toBeNull());
+ it("ignores a size with no height",()=>
+  expect(stageSizeFrom(l({notes:["see diagram 24 x 12"]}))).toBeNull());
+ it("rejects an implausible height",()=>
+  expect(stageSizeFrom(l({notes:["Stage Size: 24x12x96"]}))).toBeNull());
+ it("totals decks, stairs, rails and skirting",()=>{
+  const order=stageOrderSummary([l({units:45}),l({kind:"stage-stairs",description:"Stage Stairs: Five Step Unit",units:2,order:"900101"}),
+   l({kind:"stage-rail",description:"Stage Hand Rail",order:"900102"}),
+   l({kind:"stage-skirt",description:"Stage Skirting",units:3,order:"900103",startDate:"2026-12-10"}),
+   l({kind:"room-power",description:"100amp - 208v Three Phase",order:"900104"})]);
+  expect(order).toMatchObject({decks:45,stairs:2,rails:1,skirts:3,firstDate:"2026-12-10",lastDate:"2026-12-12",sizes:[]});
+ });
+ it("is null without stage lines",()=>expect(stageOrderSummary([l({kind:"room-power"})])).toBeNull());
+ it("warns when the plan's decks differ from the order",()=>{
+  const order=stageOrderSummary([l({units:9})])!;
+  expect(deckCountWarning(8,order)).toBe("Plan uses 8 decks; Momentus order has 9.");
+  expect(deckCountWarning(9,order)).toBe("");
+ });
 });

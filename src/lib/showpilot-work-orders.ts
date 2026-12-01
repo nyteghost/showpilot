@@ -131,3 +131,41 @@ export async function readWorkOrderSheet(file:File):Promise<WorkOrderImport|null
  });
  return parseWorkOrderGrid(grid);
 }
+
+// ---------- stage orders ----------
+export type StageSize={width:number;length:number;heightIn:number;source:"description"|"note";text:string};
+const SIZE=/(\d{1,3})\s*[x×]\s*(\d{1,3})\s*[x×]\s*(\d{1,3}(?:\.\d+)?)\s*(ft|feet|'|in|")?/gi;
+const sizeIn=(text:string):Omit<StageSize,"source">|null=>{
+ // The 4' x 8' deck is the piece being ordered, never the stage size.
+ const t=text.replace(/\b4\s*'?\s*[x×]\s*8\s*'?(?!\s*[x×])/gi," ");
+ const found=[...t.matchAll(SIZE)].map(m=>{
+  const height=Number(m[3]),unit=(m[4]??"").toLowerCase();
+  const heightIn=unit==="ft"||unit==="feet"||unit==="'"?height*12:height;
+  return {width:Number(m[1]),length:Number(m[2]),heightIn,text:m[0].trim()};
+ }).filter(s=>s.width>0&&s.length>0&&s.heightIn>0&&s.heightIn<=60);
+ const distinct=[...new Map(found.map(s=>[s.width+"x"+s.length+"x"+s.heightIn,s])).values()];
+ return distinct.length===1?distinct[0]!:null;
+};
+/** A stage size only when Momentus states exactly one W x L x H; otherwise null ("verify"). */
+export function stageSizeFrom(line:WorkOrderLine):StageSize|null{
+ const fromDescription=sizeIn(line.description);
+ if(fromDescription)return {...fromDescription,source:"description"};
+ const fromNote=sizeIn(line.notes.join(" • "));
+ return fromNote?{...fromNote,source:"note"}:null;
+}
+export type StageOrder={decks:number;stairs:number;rails:number;skirts:number;firstDate:string;lastDate:string;sizes:StageSize[];notes:string[]};
+const STAGE_KINDS=new Set<WorkOrderKind>(["stage-deck","stage-stairs","stage-rail","stage-skirt"]);
+export function stageOrderSummary(lines:readonly WorkOrderLine[]):StageOrder|null{
+ const stage=lines.filter(l=>STAGE_KINDS.has(l.kind));
+ if(!stage.length)return null;
+ const sum=(kind:WorkOrderKind)=>stage.filter(l=>l.kind===kind).reduce((n,l)=>n+l.units,0);
+ const dates=stage.flatMap(l=>[l.startDate,l.endDate]).filter(Boolean).sort();
+ const sizes=new Map<string,StageSize>();
+ for(const l of stage){const s=stageSizeFrom(l);if(s)sizes.set(s.width+"x"+s.length+"x"+s.heightIn,s);}
+ return {decks:sum("stage-deck"),stairs:sum("stage-stairs"),rails:sum("stage-rail"),skirts:sum("stage-skirt"),
+  firstDate:dates[0]??"",lastDate:dates.at(-1)??"",sizes:[...sizes.values()],
+  notes:[...new Set(stage.flatMap(l=>l.notes))]};
+}
+export function deckCountWarning(plannedDecks:number,order:StageOrder):string{
+ return plannedDecks===order.decks?"":"Plan uses "+plannedDecks+" decks; Momentus order has "+order.decks+".";
+}
