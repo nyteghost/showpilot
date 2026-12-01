@@ -1,6 +1,6 @@
 import {describe,expect,it,beforeEach} from "vitest";
 import {exportWorkBackup} from "@/lib/showpilot-backup";
-import {planWorkOrderImport,diffWorkOrders,loadWorkOrders,saveWorkOrders,workOrderKey,deckCountWarning,parseWorkOrderGrid,splitItemNotes,stageOrderSummary,stageSizeFrom,workOrderKind,type WorkOrderLine} from "@/lib/showpilot-work-orders";
+import {installList,planWorkOrderImport,diffWorkOrders,loadWorkOrders,saveWorkOrders,workOrderKey,deckCountWarning,parseWorkOrderGrid,splitItemNotes,stageOrderSummary,stageSizeFrom,workOrderKind,type WorkOrderLine} from "@/lib/showpilot-work-orders";
 
 // Synthetic Momentus "Work Order Items" export (view "ShowPilot"). Column order
 // deliberately differs from the live view to prove headers are found by name.
@@ -176,4 +176,21 @@ describe("planWorkOrderImport",()=>{
   const plan=planWorkOrderImport(imp([l({units:3})]),[show("40001")],id=>id==="40001"?prev:null);
   expect(plan.matched[0]!.diff?.changed).toHaveLength(1);
  });
+});
+
+describe("installList",()=>{
+ it("lists room power, stage power, service desk and banners by date and room, not booth power or decks",()=>{
+  const list=installList([
+   l({kind:"exhibitor-power",description:"10 amp - 120v",booth:"412",exhibitor:"Acme Co",order:"1"}),
+   l({kind:"stage-deck",order:"2"}),
+   l({kind:"room-power",description:"100amp - 208v Three Phase",space:"Chattahoochee Ballroom (BRFULL)",order:"3"}),
+   l({kind:"room-power",description:"200amp - 208v Three Phase",space:"Chattahoochee Ballroom (BRFULL)",order:"4"}),
+   l({kind:"service-desk",description:"Engineering Service Desk",space:"Concourse D (CONCD)",notes:["Service Desk Hours: 2pm - 5pm."],startDate:"2026-12-10",order:"5"}),
+   l({kind:"banner",description:"Labor - Banner Hang",space:"",order:"6"}),
+  ]);
+  expect(list.map(d=>d.date)).toEqual(["2026-12-10","2026-12-11"]);
+  expect(list[0]!.spaces[0]).toMatchObject({space:"Concourse D (CONCD)",items:[{kind:"service-desk",notes:["Service Desk Hours: 2pm - 5pm."]}]});
+  expect(list[1]!.spaces.map(s=>[s.space,s.items.length])).toEqual([["Chattahoochee Ballroom (BRFULL)",2],["Room not listed — verify",1]]);
+ });
+ it("is empty without install items",()=>expect(installList([l({kind:"stage-deck"})])).toEqual([]));
 });

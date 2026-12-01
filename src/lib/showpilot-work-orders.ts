@@ -223,3 +223,23 @@ export function planWorkOrderImport<S extends ImportShow>(imp:WorkOrderImport,sh
  }
  return plan;
 }
+
+// ---------- per-show install list ----------
+export type InstallItem={date:string;space:string;kind:WorkOrderKind;description:string;units:number;notes:string[]};
+const INSTALL_KINDS=new Set<WorkOrderKind>(["room-power","stage-power","service-desk","banner","other"]);
+export const UNLISTED_ROOM="Room not listed — verify";
+/** Everything the crew installs that is not booth power or the stage build, by date then room. */
+export function installList(lines:readonly WorkOrderLine[]):{date:string;spaces:{space:string;items:InstallItem[]}[]}[]{
+ const byDate=new Map<string,Map<string,InstallItem[]>>();
+ for(const l of lines){
+  if(!INSTALL_KINDS.has(l.kind))continue;
+  const date=l.startDate||"Date not listed";
+  const space=l.space.trim()||UNLISTED_ROOM;
+  const rooms=byDate.get(date)??new Map<string,InstallItem[]>();
+  rooms.set(space,[...(rooms.get(space)??[]),{date,space,kind:l.kind,description:l.description,units:l.units,notes:l.notes}]);
+  byDate.set(date,rooms);
+ }
+ const roomOrder=(a:string,b:string)=>(a===UNLISTED_ROOM?1:0)-(b===UNLISTED_ROOM?1:0)||a.localeCompare(b);
+ return [...byDate].sort(([a],[b])=>a.localeCompare(b)).map(([date,rooms])=>({date,
+  spaces:[...rooms].sort(([a],[b])=>roomOrder(a,b)).map(([space,items])=>({space,items}))}));
+}

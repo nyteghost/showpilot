@@ -174,3 +174,14 @@ html, body, #root { height: 100%; min-height: 0; overflow: hidden; }
  .sp-main-desktop{display:block;overflow-y:auto}
  .sp-floating-classic .sp-floating-content>.sp-panel{padding:12px}
 }
+
+/* Install list print view (Events → Overview). Same isolation as the weekly print. */
+.sp-install-print-sheet { display:none; }
+@media print {
+  body:has(> .sp-install-print-sheet) { background:white !important; color:#111 !important; overflow:visible !important; }
+  body:has(> .sp-install-print-sheet) > #root { display:none !important; }
+  body > .sp-install-print-sheet { display:block !important; color:#111 !important; background:white !important; font:11px/1.4 Arial,Helvetica,sans-serif; }
+  .sp-install-print-sheet h1 { font-size:16px; font-weight:700; margin:0 0 4px; }
+  .sp-install-print-sheet h4 { font-size:12px; font-weight:700; margin:10px 0 2px; }
+  .sp-install-print-sheet ul { list-style:disc; padding-left:18px; }
+}

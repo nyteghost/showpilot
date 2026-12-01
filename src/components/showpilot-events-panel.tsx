@@ -5,6 +5,7 @@ import {ShowPilotEventDocuments} from "@/components/showpilot-event-documents";
 import {ShowPilotEventZipImport} from "@/components/showpilot-event-zip-import";
 import {ShowPilotExhibitorOrdersImport} from "@/components/showpilot-exhibitor-orders-import";
 import {ShowPilotWorkOrdersImport} from "@/components/showpilot-work-orders-import";
+import {ShowPilotInstallList} from "@/components/showpilot-install-list";
 import {PreConPanel} from "@/components/showpilot-precon-panel";
 import {PostConPanel} from "@/components/showpilot-postcon-panel";
 import {decodePreCon,type PreConDraft} from "@/lib/showpilot-precon";
@@ -242,6 +243,7 @@ export function ShowPilotEventsPanel({active=true,stagePlanner,floorMaps,openEve
    </div>
   </div>}
   <div hidden={section!=="overview"}>
+   {show?.eventId&&<div className="mb-4"><ShowPilotInstallList key={show.eventId+":"+filesRevision} eventId={show.eventId} showName={show.showName}/></div>}
    {show&&bridge?<div className="space-y-4">
     <div className="grid gap-4 lg:grid-cols-2">
      <div className="space-y-2 rounded-xl border p-4">
