@@ -1,5 +1,5 @@
 import {localNoticeDate,currentNoticeEntries} from "@/lib/showpilot-notice-dates";
-import {googleSyncDisplay} from "@/lib/showpilot-google-sync-feedback";
+import {googleSyncDisplay,isGoogleReconnectError} from "@/lib/showpilot-google-sync-feedback";
 import {GoogleCalendarSettings} from "@/components/showpilot-calendar-settings";
 import {overlappingRoomBookings} from "@/lib/showpilot-booking-conflicts";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
@@ -733,7 +733,13 @@ function UpdateInGoogle({ shifts, title, onStatus }: {
       const display=googleSyncDisplay(response);
       inform(display.kind,display.message);
     } catch (e) {
-      inform("error","Could not update Google Calendar: " + (e as Error).message);
+      const message=(e as Error).message;
+      if(isGoogleReconnectError(message)){
+        // Expired/revoked sign-in: the OAuth JSON is still saved, so show the
+        // short reconnect steps instead of the full first-time setup.
+        setSetupOpen(true);
+        inform("warning","Your Google sign-in has expired. Click Reconnect Google Calendar below, approve access in your browser, then click Update in Google again. Your OAuth JSON is still saved.");
+      } else inform("error","Could not update Google Calendar: " + message);
     } finally {
       setBusy(false);
     }

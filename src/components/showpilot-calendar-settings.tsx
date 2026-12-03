@@ -3,6 +3,7 @@ import { CalendarSync, CheckCircle2, ShieldCheck, Trash2, Upload } from "lucide-
 import { Button } from "@/components/ui/button";
 import type { GoogleCalendarStatus } from "@/lib/showpilot-calendar-bridge";
 import {GoogleCalendarSetupGuide} from "@/components/showpilot-google-calendar-setup-guide";
+import {GoogleCalendarReconnectHelp} from "@/components/showpilot-google-calendar-reconnect-help";
 
 export function GoogleCalendarSettings({onConnected}:{onConnected?:()=>void}={}) {
   const [state, setState] = useState<GoogleCalendarStatus | null>(null);
@@ -57,7 +58,11 @@ export function GoogleCalendarSettings({onConnected}:{onConnected?:()=>void}={})
           state?.configured ? "Desktop OAuth configured; Google account not connected." : "Google authorization needs one-time setup."}</div>
         {state&&!state.available && <p className="text-sm text-red-700">A secure OS credential store is unavailable. On CachyOS, unlock KDE KWallet; ShowPilot will never use Linux's insecure basic-text fallback. .ics export still works.</p>}
         {state?.available && <>
-          <GoogleCalendarSetupGuide/>
+          {state.configured&&<GoogleCalendarReconnectHelp/>}
+          {state.configured?<details className="rounded-lg border p-2">
+            <summary className="cursor-pointer text-sm font-semibold">First-time Google setup (already done on this computer)</summary>
+            <div className="mt-2"><GoogleCalendarSetupGuide/></div>
+          </details>:<GoogleCalendarSetupGuide/>}
           <div className="rounded-lg bg-muted p-3 space-y-2">
             <p className="text-sm font-semibold">Import your downloaded Google Desktop OAuth JSON</p>
             <p className="text-xs">After following the steps above, choose the downloaded <strong>Desktop app</strong> OAuth JSON file below. This is not your Google password and is never uploaded to ShowPilot's servers.</p>

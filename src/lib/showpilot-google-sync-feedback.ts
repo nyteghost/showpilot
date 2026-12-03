@@ -26,3 +26,11 @@ export function googleSyncDisplay(result:GoogleCalendarSyncResult):GoogleSyncDis
   return {kind:"success",message:"Google Calendar confirmed: "+counts+
     ". Check your connected Google Calendar for the updated shifts."};
 }
+
+/** True when a Google Calendar error means the saved sign-in has expired or
+ * was revoked (for example the 7-day limit on External/Testing OAuth apps).
+ * The OAuth client JSON is still valid, so the fix is only to reconnect —
+ * never to remove settings or re-import the JSON. */
+export function isGoogleReconnectError(message:string):boolean{
+  return /authorization expired or was revoked|\binvalid_grant\b|\bHTTP 401\b/i.test(message);
+}

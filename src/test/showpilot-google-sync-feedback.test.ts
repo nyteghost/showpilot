@@ -1,5 +1,5 @@
 import {describe,it,expect} from "vitest";
-import {googleSyncDisplay} from "../lib/showpilot-google-sync-feedback";
+import {googleSyncDisplay,isGoogleReconnectError} from "../lib/showpilot-google-sync-feedback";
 
 describe("Google Calendar sync feedback: show verified API outcomes",()=>{
  it("shows added/updated counts only after Google confirms the update",()=>{
@@ -19,5 +19,19 @@ describe("Google Calendar sync feedback: show verified API outcomes",()=>{
    errors:[],message:""}).kind).toBe("success");
   expect(googleSyncDisplay({created:0,updated:0,failed:0,remaining:1,
    errors:[],message:""}).kind).toBe("warning");
+ });
+});
+
+describe("Google Calendar expired sign-in detection",()=>{
+ it("treats an expired or revoked refresh token as reconnect-only",()=>{
+  expect(isGoogleReconnectError("Saved Google authorization expired or was revoked. Open Google setup / reconnect in My Shifts")).toBe(true);
+  expect(isGoogleReconnectError("Token refresh failed: invalid_grant")).toBe(true);
+  expect(isGoogleReconnectError("Google Calendar API returned HTTP 401. Reconnect Google Calendar in Settings.")).toBe(true);
+ });
+ it("does not hide other failures behind the reconnect message",()=>{
+  expect(isGoogleReconnectError("Google rejected the saved Desktop OAuth client. In Settings & AI → Google Calendar, import an updated Desktop OAuth JSON and reconnect.")).toBe(false);
+  expect(isGoogleReconnectError("Google Calendar API returned HTTP 403. Make sure Google Calendar API is enabled")).toBe(false);
+  expect(isGoogleReconnectError("Google Calendar API returned HTTP 4010.")).toBe(false);
+  expect(isGoogleReconnectError("Secure Windows credential storage is unavailable. Use .ics export.")).toBe(false);
  });
 });
